@@ -61,7 +61,11 @@ public class DataApiController {
                     log.info(" -> [{}] RSSI: {}", r.getSsid(), r.getRssi())
             );
 
-            double[] locations = locationService.calculateUserLocation(rssiList);
+            try {
+                double[] locations = locationService.calculateUserLocation(rssiList);
+            } catch (Exception e) {
+                log.warn("[LocationService] 위치 계산 실패: {}", e.getMessage());
+            }
         }
 
         // 3. 우영민 - SOS 트리거 감지 → SosService 호출
@@ -84,16 +88,24 @@ public class DataApiController {
                 sosRequest.setWifi(sosWifi);
             }
 
-            sosService.triggerSos(sosRequest);
+            try {
+                sosService.triggerSos(sosRequest);
+            } catch (Exception e) {
+                log.warn("[SosService] SOS 처리 실패: {}", e.getMessage());
+            }
         }
 
         // 4. 박기현 - 지정장소 이탈 감지 → LeaveService 호출
         log.info("[이탈감지] 장소 이탈 여부 확인 - 모듈: {}", request.getModule_num());
-        leaveService.checkDeparture(
-                request.getModule_num(),
-                request.getPlace_id(),
-                request.getWifi()
-        );
+        try {
+            leaveService.checkDeparture(
+                    request.getModule_num(),
+                    request.getPlace_id(),
+                    request.getWifi()
+            );
+        } catch (Exception e) {
+            log.warn("[LeaveService] 이탈 감지 처리 실패: {}", e.getMessage());
+        }
 
         // 5. 착용 상태 확인 및 웹소켓 전송 → WearingService 호출
         log.info("[착용감지] 착용 상태 확인 - 모듈: {}", request.getModule_num());
