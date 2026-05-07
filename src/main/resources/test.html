@@ -71,7 +71,7 @@
   <div class="card">
     <h2>📡 센서 데이터 전송 설정</h2>
     <label>WiFi AP (SSID:RSSI 콤마 구분)</label>
-    <input type="text" id="wifiInput" value="AP1:-59,AP2:-59,AP3:-55">
+    <input type="text" id="wifiInput" value="AP1:-69,AP2:-65,AP3:-69,AP4:-69,AP5:-65,AP6:-69">
     <p style="font-size:0.72rem; color:#aaa; margin-top:6px;">
       data.sql의 AP 좌표: AP1(0,0) / AP2(5,0) / AP3(2.5,5)<br>
       RSSI가 강할수록(-50이 -70보다 강함) 해당 AP에 가까움
@@ -105,28 +105,23 @@
   <div class="card full">
     <h2><span class="tag tag-location">LOCATION</span> 위치 계산 테스트</h2>
     <p style="font-size:0.75rem; color:#aaa; margin-top:4px;">
-      AP1(0,0) · AP2(5,0) · AP3(2.5,5) 기준. RSSI가 강할수록 해당 AP에 가까운 위치로 계산됨.
+      AP1(0,0) · AP2(5,0) · AP3(10,0) · AP4(0,10) · AP5(5,10) · AP6(10,10) 기준 (10×10m). 최소제곱법 삼변측량.
     </p>
     <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-top:10px;">
-      <div>
-        <label>AP1 RSSI (dBm)</label>
-        <input type="number" id="rssi1" value="-59">
-      </div>
-      <div>
-        <label>AP2 RSSI (dBm)</label>
-        <input type="number" id="rssi2" value="-59">
-      </div>
-      <div>
-        <label>AP3 RSSI (dBm)</label>
-        <input type="number" id="rssi3" value="-55">
-      </div>
+      <div><label>AP1 RSSI (dBm)</label><input type="number" id="rssi1" value="-69"></div>
+      <div><label>AP2 RSSI (dBm)</label><input type="number" id="rssi2" value="-65"></div>
+      <div><label>AP3 RSSI (dBm)</label><input type="number" id="rssi3" value="-69"></div>
+      <div><label>AP4 RSSI (dBm)</label><input type="number" id="rssi4" value="-69"></div>
+      <div><label>AP5 RSSI (dBm)</label><input type="number" id="rssi5" value="-65"></div>
+      <div><label>AP6 RSSI (dBm)</label><input type="number" id="rssi6" value="-69"></div>
     </div>
     <div style="margin-top:10px;">
       <button class="btn-location" onclick="sendLocationTest()">위치 계산 전송</button>
-      <button class="btn-location" onclick="sendPreset('AP1')">AP1 근처 (0.5, 0.5)</button>
-      <button class="btn-location" onclick="sendPreset('AP2')">AP2 근처 (4.5, 0.5)</button>
-      <button class="btn-location" onclick="sendPreset('AP3')">AP3 근처 (2.5, 4.5)</button>
-      <button class="btn-location" onclick="sendPreset('center')">중앙 (2.5, 2.5)</button>
+      <button class="btn-location" onclick="sendPreset('AP1')">AP1 근처 (0.5,0.5)</button>
+      <button class="btn-location" onclick="sendPreset('AP3')">AP3 근처 (9.5,0.5)</button>
+      <button class="btn-location" onclick="sendPreset('AP4')">AP4 근처 (0.5,9.5)</button>
+      <button class="btn-location" onclick="sendPreset('AP6')">AP6 근처 (9.5,9.5)</button>
+      <button class="btn-location" onclick="sendPreset('center')">중앙 (5,5)</button>
     </div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:10px;">
       <div>
@@ -134,8 +129,8 @@
         <div class="log-box" id="locationLog" style="height:100px;"></div>
       </div>
       <div>
-        <p style="font-size:0.75rem; color:#aaa; margin-bottom:4px;">위치 시각화 (5×5m 기준)</p>
-        <canvas id="locationCanvas" width="200" height="200"></canvas>
+        <p style="font-size:0.75rem; color:#aaa; margin-bottom:4px;">위치 시각화 (10×10m 기준)</p>
+        <canvas id="locationCanvas" width="220" height="220"></canvas>
       </div>
     </div>
   </div>
@@ -253,7 +248,7 @@
     };
   }
 
-  function buildBaseWithWifi(rssi1, rssi2, rssi3, light, touch, btn3s) {
+  function buildBaseWithWifi(rssi1, rssi2, rssi3, rssi4, rssi5, rssi6, light, touch, btn3s) {
     return {
       module_num: parseInt(document.getElementById('moduleNum').value),
       place_id:   parseInt(document.getElementById('placeId').value),
@@ -262,7 +257,10 @@
       wifi: [
         { ssid: 'AP1', rssi: rssi1 },
         { ssid: 'AP2', rssi: rssi2 },
-        { ssid: 'AP3', rssi: rssi3 }
+        { ssid: 'AP3', rssi: rssi3 },
+        { ssid: 'AP4', rssi: rssi4 },
+        { ssid: 'AP5', rssi: rssi5 },
+        { ssid: 'AP6', rssi: rssi6 }
       ]
     };
   }
@@ -291,24 +289,32 @@
       parseInt(document.getElementById('rssi1').value),
       parseInt(document.getElementById('rssi2').value),
       parseInt(document.getElementById('rssi3').value),
-      10, 1100
+      parseInt(document.getElementById('rssi4').value),
+      parseInt(document.getElementById('rssi5').value),
+      parseInt(document.getElementById('rssi6').value),
+      10, 500
     );
     postData(data);
   }
 
+  // RSSI 프리셋: [AP1, AP2, AP3, AP4, AP5, AP6]
+  // TX_POWER=-50, N=2.2, rssi = -50 - 22*log10(d)
   var presets = {
-    'AP1':    [-41, -61, -62],
-    'AP2':    [-61, -41, -62],
-    'AP3':    [-63, -63, -37],
-    'center': [-59, -59, -55]
+    'AP1':    [-47, -64, -72, -72, -72, -75], // (0.5, 0.5)
+    'AP3':    [-72, -64, -47, -75, -72, -72], // (9.5, 0.5)
+    'AP4':    [-72, -72, -75, -47, -64, -72], // (0.5, 9.5)
+    'AP6':    [-75, -72, -72, -72, -64, -47], // (9.5, 9.5)
+    'center': [-69, -65, -69, -69, -65, -69]  // (5, 5)
   };
   function sendPreset(name) {
     var p = presets[name];
-    document.getElementById('rssi1').value = p[0];
-    document.getElementById('rssi2').value = p[1];
-    document.getElementById('rssi3').value = p[2];
-    document.getElementById('wifiInput').value = 'AP1:' + p[0] + ',AP2:' + p[1] + ',AP3:' + p[2];
-    postData(buildBaseWithWifi(p[0], p[1], p[2], 10, 1100));
+    for (var i = 1; i <= 6; i++) {
+      document.getElementById('rssi' + i).value = p[i - 1];
+    }
+    document.getElementById('wifiInput').value =
+      'AP1:' + p[0] + ',AP2:' + p[1] + ',AP3:' + p[2] +
+      ',AP4:' + p[3] + ',AP5:' + p[4] + ',AP6:' + p[5];
+    postData(buildBaseWithWifi(p[0], p[1], p[2], p[3], p[4], p[5], 10, 500));
   }
 
   function postData(data) {
@@ -323,23 +329,25 @@
     }).catch(function(e) { logAll('POST 실패: ' + e, 'log-not-wearing'); });
   }
 
-  // 위치 시각화: 5×5m 공간을 200×200px 캔버스에 그림
-  var apPositions = [ {x:0,y:0,name:'AP1'}, {x:5,y:0,name:'AP2'}, {x:2.5,y:5,name:'AP3'} ];
-  var lastDot = null;
+  // 위치 시각화: 10×10m 공간을 220×220px 캔버스에 그림
+  var apPositions = [
+    {x:0,y:0,name:'AP1'}, {x:5,y:0,name:'AP2'}, {x:10,y:0,name:'AP3'},
+    {x:0,y:10,name:'AP4'}, {x:5,y:10,name:'AP5'}, {x:10,y:10,name:'AP6'}
+  ];
 
   function drawLocation(x, y) {
     var canvas = document.getElementById('locationCanvas');
     var ctx = canvas.getContext('2d');
     var W = canvas.width, H = canvas.height;
-    var pad = 20;
-    var scale = (W - pad*2) / 5; // 5m → px
+    var pad = 22;
+    var scale = (W - pad*2) / 10; // 10m → px
 
     ctx.clearRect(0, 0, W, H);
 
-    // 그리드
+    // 그리드 (2m 간격)
     ctx.strokeStyle = '#1a3a5c'; ctx.lineWidth = 1;
     for (var i = 0; i <= 5; i++) {
-      var p = pad + i * scale;
+      var p = pad + i * scale * 2;
       ctx.beginPath(); ctx.moveTo(p, pad); ctx.lineTo(p, H-pad); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(pad, p); ctx.lineTo(W-pad, p); ctx.stroke();
     }
@@ -348,19 +356,20 @@
     apPositions.forEach(function(ap) {
       var px = pad + ap.x * scale, py = H - pad - ap.y * scale;
       ctx.fillStyle = '#e67e22';
-      ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#eee'; ctx.font = '10px monospace';
-      ctx.fillText(ap.name, px+8, py+4);
+      ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#eee'; ctx.font = '9px monospace';
+      ctx.fillText(ap.name, px+6, py+3);
     });
 
-    // 사용자 위치
+    // 사용자 위치 (범위 밖이면 스킵)
+    if (x < 0 || x > 10 || y < 0 || y > 10) return;
     var ux = pad + x * scale, uy = H - pad - y * scale;
     ctx.fillStyle = '#1abc9c';
     ctx.beginPath(); ctx.arc(ux, uy, 7, 0, Math.PI*2); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = 'bold 9px monospace';
     ctx.fillText('YOU', ux+9, uy+4);
     ctx.fillStyle = '#aaa'; ctx.font = '9px monospace';
-    ctx.fillText('(' + x.toFixed(2) + ',' + y.toFixed(2) + ')', ux-10, uy-12);
+    ctx.fillText('(' + x.toFixed(1) + ',' + y.toFixed(1) + ')', ux-12, uy-12);
   }
 
   // 초기 캔버스 그리기 (AP만)

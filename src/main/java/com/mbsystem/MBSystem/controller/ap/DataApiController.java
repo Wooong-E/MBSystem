@@ -40,7 +40,7 @@ public class DataApiController {
             List<RssiScanRequest> rssiList = request.getWifi().stream()
                     .filter(w -> w.getSsid() != null && w.getSsid().startsWith("AP"))
                     .sorted(Comparator.comparingInt(SensorDataRequest.WifiInfo::getRssi).reversed())
-                    .limit(3)
+                    .limit(6)
                     .map(w -> {
                         RssiScanRequest dto = new RssiScanRequest();
                         dto.setModuleNum((long) request.getModule_num());
