@@ -1,40 +1,54 @@
-name: Deploy React to GCP
+name: MBSystem CI/CD
 
 on:
   push:
-    branches:
-      - feature/frontend
+    branches: [ "feature/backend" ]
 
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout source code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v3
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Set up JDK 17
+        uses: actions/setup-java@v3
         with:
-          node-version: '20'
+          java-version: '17'
+          distribution: 'temurin'
 
-      - name: Install and Build
-        # 명시적으로 frontend 폴더로 이동하여 빌드 진행
+      - name: Build with Gradle
         run: |
-          cd frontend
-          npm install
-          npm run build
+          chmod +x gradlew
+          ./gradlew clean build -x test
 
-      - name: Deploy to GCE
-        uses: appleboy/scp-action@master
+      - name: Login to Docker Hub
+        uses: docker/login-action@v2
         with:
-          host: ${{ secrets.GCP_HOST }}
-          username: ${{ secrets.GCP_USERNAME }}
-          key: ${{ secrets.GCP_SSH_KEY }}
-          port: 22
-          # 빌드 결과물은 frontend/dist 안에 생성됨
-          source: "frontend/dist/*"
-          target: "/var/www/html"
-          # frontend/dist 두 단계를 제외하고 파일만 전송
-          strip_components: 2
-          use_insecure_cipher: true
+          username: ${{ secrets.DOCKER_USERNAME }}
+          password: ${{ secrets.DOCKER_PASSWORD }}
+
+      - name: Build and push Docker image
+        run: |
+          docker build -t ${{ secrets.DOCKER_USERNAME }}/mbsystem .
+          docker push ${{ secrets.DOCKER_USERNAME }}/mbsystem
+
+      - name: Deploy to AWS
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.AWS_HOST }}
+          username: ubuntu
+          key: ${{ secrets.AWS_SSH_KEY }}
+          script: |
+            # 1. 새 이미지 가져오기
+            docker pull ${{ secrets.DOCKER_USERNAME }}/mbsystem
+            
+            # 2. 기존 mbs-app이 있다면 중지 및 삭제
+            docker stop mbs-app || true
+            docker rm mbs-app || true
+            
+            # 3. 새 컨테이너 실행 (환경 변수 주입이 핵심!)
+            docker run -d -p 8080:8080 --name mbs-app \
+              -e RDS_URL="${{ secrets.RDS_URL }}" \
+              -e RDS_USERNAME="${{ secrets.RDS_USERNAME }}" \
+              -e RDS_PASSWORD="${{ secrets.RDS_PASSWORD }}" \
+              ${{ secrets.DOCKER_USERNAME }}/mbsystem

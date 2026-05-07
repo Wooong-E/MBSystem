@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>WebSocket Test</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.5.1/sockjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+</head>
+<body>
+    <h2>Wearing 실시간 데이터 수신 테스트</h2>
+    <div id="messages" style="border: 1px solid #ccc; height: 300px; overflow-y: scroll;"></div>
+    <script>
+        var socket = new SockJS('http://localhost:8080/ws-location');
+        var stompClient = Stomp.over(socket);
+        stompClient.connect({}, function (frame) {
+            console.log('Connected: ' + frame);
+            // 1번 장소(placeId)를 구독
+            stompClient.subscribe('/topic/wearing/1', function (message) {
+                var msgDiv = document.getElementById('messages');
+                msgDiv.innerHTML += "<p>" + message.body + "</p>";
+            });
+        });
+    </script>
+</body>
+</html>
