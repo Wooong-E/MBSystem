@@ -1,24 +1,366 @@
 <!DOCTYPE html>
-<html>
+<html lang="ko">
 <head>
-    <title>WebSocket Test</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.5.1/sockjs.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+  <meta charset="UTF-8">
+  <title>MBSystem 로컬 테스트</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/sockjs-client/1.5.1/sockjs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/stomp.js/2.3.3/stomp.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: monospace; background: #1a1a2e; color: #eee; padding: 20px; }
+    h1 { color: #00d4ff; margin-bottom: 20px; font-size: 1.4rem; }
+    h2 { color: #a0cfff; font-size: 1rem; margin-bottom: 10px; }
+
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    .card { background: #16213e; border: 1px solid #0f3460; border-radius: 8px; padding: 16px; }
+    .card.full { grid-column: 1 / -1; }
+
+    label { font-size: 0.8rem; color: #aaa; display: block; margin-bottom: 2px; margin-top: 8px; }
+    input[type=number], input[type=text] {
+      width: 100%; padding: 6px 8px;
+      background: #0f3460; border: 1px solid #1a5276;
+      color: #eee; border-radius: 4px; font-family: monospace;
+    }
+    button { margin-top: 10px; padding: 8px 16px; border: none; border-radius: 4px; cursor: pointer; font-family: monospace; font-weight: bold; }
+    .btn-connect  { background: #27ae60; color: white; width: 100%; }
+    .btn-disconnect { background: #c0392b; color: white; width: 100%; margin-top: 6px; }
+    .btn-send     { background: #2980b9; color: white; margin-right: 6px; }
+    .btn-sos      { background: #e74c3c; color: white; }
+    .btn-wearing  { background: #8e44ad; color: white; margin-right: 6px; }
+    .btn-not-wearing { background: #7f8c8d; color: white; }
+    .btn-location { background: #16a085; color: white; margin-right: 6px; }
+
+    .status-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+    .dot-on { background: #2ecc71; } .dot-off { background: #e74c3c; }
+
+    .log-box { height: 180px; overflow-y: auto; background: #0a0a1a; border: 1px solid #333; border-radius: 4px; padding: 8px; font-size: 0.75rem; line-height: 1.5; }
+    .log-box p { margin: 0; border-bottom: 1px solid #111; padding: 2px 0; }
+    .log-wearing { color: #2ecc71; } .log-not-wearing { color: #e74c3c; }
+    .log-sos { color: #f39c12; } .log-location { color: #1abc9c; } .log-info { color: #3498db; }
+
+    .payload-preview { margin-top: 8px; padding: 8px; background: #0a0a1a; border-radius: 4px; font-size: 0.72rem; color: #7fb3d3; white-space: pre-wrap; min-height: 40px; }
+    .tag { display: inline-block; padding: 2px 6px; border-radius: 3px; font-size: 0.7rem; font-weight: bold; }
+    .tag-wearing  { background: #1a5276; color: #aed6f1; }
+    .tag-sos      { background: #7d6608; color: #f9e79f; }
+    .tag-location { background: #0e6655; color: #a2d9ce; }
+
+    /* 위치 시각화 캔버스 */
+    canvas { background: #0a0a1a; border: 1px solid #333; border-radius: 4px; display: block; margin-top: 8px; }
+  </style>
 </head>
 <body>
-    <h2>Wearing 실시간 데이터 수신 테스트</h2>
-    <div id="messages" style="border: 1px solid #ccc; height: 300px; overflow-y: scroll;"></div>
-    <script>
-        var socket = new SockJS('http://localhost:8080/ws-location');
-        var stompClient = Stomp.over(socket);
-        stompClient.connect({}, function (frame) {
-            console.log('Connected: ' + frame);
-            // 1번 장소(placeId)를 구독
-            stompClient.subscribe('/topic/wearing/1', function (message) {
-                var msgDiv = document.getElementById('messages');
-                msgDiv.innerHTML += "<p>" + message.body + "</p>";
-            });
-        });
-    </script>
+
+<h1>⚙ MBSystem 로컬 테스트 (localhost:8080)</h1>
+
+<div class="grid">
+
+  <!-- WebSocket 연결 -->
+  <div class="card">
+    <h2>🔌 WebSocket 연결</h2>
+    <label>PlaceId</label><input type="number" id="placeId" value="1" min="1">
+    <label>ModuleNum</label><input type="number" id="moduleNum" value="1" min="1">
+    <button class="btn-connect" onclick="connect()">연결</button>
+    <button class="btn-disconnect" onclick="disconnect()">연결 해제</button>
+    <p style="margin-top:10px; font-size:0.8rem;">
+      상태: <span class="status-dot dot-off" id="statusDot"></span><span id="statusText">연결 안됨</span>
+    </p>
+    <div id="subscriptions" style="font-size:0.72rem; color:#7fb3d3; margin-top:4px;"></div>
+  </div>
+
+  <!-- 공통 전송 설정 -->
+  <div class="card">
+    <h2>📡 센서 데이터 전송 설정</h2>
+    <label>WiFi AP (SSID:RSSI 콤마 구분)</label>
+    <input type="text" id="wifiInput" value="AP1:-59,AP2:-59,AP3:-55">
+    <p style="font-size:0.72rem; color:#aaa; margin-top:6px;">
+      data.sql의 AP 좌표: AP1(0,0) / AP2(5,0) / AP3(2.5,5)<br>
+      RSSI가 강할수록(-50이 -70보다 강함) 해당 AP에 가까움
+    </p>
+  </div>
+
+  <!-- 착용 테스트 -->
+  <div class="card">
+    <h2><span class="tag tag-wearing">WEARING</span> 착용 상태 테스트</h2>
+    <p style="font-size:0.75rem; color:#aaa; margin-top:6px;">착용: <code>light ≤ 50</code> OR <code>touch ≥ 1000</code></p>
+    <label>light (조도)</label><input type="number" id="lightVal" value="10">
+    <label>touch</label><input type="number" id="touchVal" value="1100">
+    <div style="margin-top:10px;">
+      <button class="btn-wearing" onclick="sendWearing(true)">착용 (light=10, touch=1100)</button>
+      <button class="btn-not-wearing" onclick="sendWearing(false)">비착용 (light=300, touch=50)</button>
+    </div>
+    <button class="btn-send" onclick="sendCustomWearing()" style="margin-top:6px;">커스텀 값으로 전송</button>
+  </div>
+
+  <!-- SOS 테스트 -->
+  <div class="card">
+    <h2><span class="tag tag-sos">SOS</span> SOS 테스트</h2>
+    <p style="font-size:0.75rem; color:#aaa; margin-top:6px;">SOS 조건: <code>btn_press_3s = 1</code> / 30초마다 반복</p>
+    <button class="btn-sos" onclick="sendSos()" style="margin-top:14px; width:100%;">🆘 SOS 발동</button>
+    <label style="margin-top:12px;">SOS 확인 (sosId)</label>
+    <input type="number" id="sosId" value="1">
+    <button class="btn-send" onclick="confirmSos()" style="width:100%;">✅ SOS 확인 (반복 중지)</button>
+  </div>
+
+  <!-- 위치 계산 테스트 -->
+  <div class="card full">
+    <h2><span class="tag tag-location">LOCATION</span> 위치 계산 테스트</h2>
+    <p style="font-size:0.75rem; color:#aaa; margin-top:4px;">
+      AP1(0,0) · AP2(5,0) · AP3(2.5,5) 기준. RSSI가 강할수록 해당 AP에 가까운 위치로 계산됨.
+    </p>
+    <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-top:10px;">
+      <div>
+        <label>AP1 RSSI (dBm)</label>
+        <input type="number" id="rssi1" value="-59">
+      </div>
+      <div>
+        <label>AP2 RSSI (dBm)</label>
+        <input type="number" id="rssi2" value="-59">
+      </div>
+      <div>
+        <label>AP3 RSSI (dBm)</label>
+        <input type="number" id="rssi3" value="-55">
+      </div>
+    </div>
+    <div style="margin-top:10px;">
+      <button class="btn-location" onclick="sendLocationTest()">위치 계산 전송</button>
+      <button class="btn-location" onclick="sendPreset('AP1')">AP1 근처 (0.5, 0.5)</button>
+      <button class="btn-location" onclick="sendPreset('AP2')">AP2 근처 (4.5, 0.5)</button>
+      <button class="btn-location" onclick="sendPreset('AP3')">AP3 근처 (2.5, 4.5)</button>
+      <button class="btn-location" onclick="sendPreset('center')">중앙 (2.5, 2.5)</button>
+    </div>
+    <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:10px;">
+      <div>
+        <p style="font-size:0.75rem; color:#aaa; margin-bottom:4px;">수신 좌표</p>
+        <div class="log-box" id="locationLog" style="height:100px;"></div>
+      </div>
+      <div>
+        <p style="font-size:0.75rem; color:#aaa; margin-bottom:4px;">위치 시각화 (5×5m 기준)</p>
+        <canvas id="locationCanvas" width="200" height="200"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- 수신 로그: Wearing -->
+  <div class="card">
+    <h2>📨 수신: /topic/wearing/{placeId}</h2>
+    <div class="log-box" id="wearingLog"><p class="log-info">연결 후 메시지가 수신되면 여기에 표시됩니다.</p></div>
+  </div>
+
+  <!-- 수신 로그: SOS -->
+  <div class="card">
+    <h2>📨 수신: /topic/sos/{placeId}</h2>
+    <div class="log-box" id="sosLog"><p class="log-info">연결 후 메시지가 수신되면 여기에 표시됩니다.</p></div>
+  </div>
+
+  <!-- 전체 이벤트 로그 -->
+  <div class="card full">
+    <h2>📋 전체 이벤트 로그</h2>
+    <div class="log-box" id="allLog" style="height:200px;"></div>
+  </div>
+
+</div>
+
+<script>
+  var stompClient = null;
+
+  function log(box, msg, cls) {
+    var el = document.getElementById(box);
+    var p = document.createElement('p');
+    p.className = cls || '';
+    p.textContent = '[' + new Date().toLocaleTimeString() + '] ' + msg;
+    el.appendChild(p);
+    el.scrollTop = el.scrollHeight;
+  }
+  function logAll(msg, cls) { log('allLog', msg, cls); }
+
+  function setStatus(on, text) {
+    document.getElementById('statusDot').className = 'status-dot ' + (on ? 'dot-on' : 'dot-off');
+    document.getElementById('statusText').textContent = text;
+  }
+
+  function connect() {
+    var placeId  = document.getElementById('placeId').value;
+    var moduleNum = document.getElementById('moduleNum').value;
+    var socket = new SockJS('http://localhost:8080/ws-location');
+    stompClient = Stomp.over(socket);
+    stompClient.debug = null;
+
+    stompClient.connect({}, function(frame) {
+      setStatus(true, '연결됨 (placeId=' + placeId + ', module=' + moduleNum + ')');
+      logAll('WebSocket 연결 성공', 'log-info');
+
+      // 착용 구독
+      stompClient.subscribe('/topic/wearing/' + placeId, function(msg) {
+        var b = JSON.parse(msg.body);
+        var wearing = b.wearing !== undefined ? b.wearing : b.isWearing;
+        var text = 'wearing=' + wearing + ' | light=' + b.light + ' | touch=' + b.touch + ' | module=' + b.moduleNum;
+        log('wearingLog', text, wearing ? 'log-wearing' : 'log-not-wearing');
+        logAll('[WEARING] ' + text, wearing ? 'log-wearing' : 'log-not-wearing');
+      });
+
+      // SOS 구독
+      stompClient.subscribe('/topic/sos/' + placeId, function(msg) {
+        var b = JSON.parse(msg.body);
+        var text = 'sosId=' + b.sosId + ' | module=' + b.moduleNum + ' | x=' + (b.xCordinate||'').toString().slice(0,5) + ' | y=' + (b.yCordinate||'').toString().slice(0,5);
+        log('sosLog', text, 'log-sos');
+        logAll('[SOS] ' + text, 'log-sos');
+      });
+
+      // 위치 구독
+      stompClient.subscribe('/topic/location/' + placeId + '/' + moduleNum, function(msg) {
+        var body = JSON.parse(msg.body);
+        var x = typeof body.x === 'number' ? body.x : body[0];
+        var y = typeof body.y === 'number' ? body.y : body[1];
+        var text = 'x=' + x.toFixed(3) + ' | y=' + y.toFixed(3);
+        log('locationLog', text, 'log-location');
+        logAll('[LOCATION] ' + text, 'log-location');
+        drawLocation(x, y);
+      });
+
+      document.getElementById('subscriptions').innerHTML =
+        '/topic/wearing/' + placeId + '<br>' +
+        '/topic/sos/' + placeId + '<br>' +
+        '/topic/location/' + placeId + '/' + moduleNum;
+    }, function(err) {
+      setStatus(false, '연결 실패');
+      logAll('연결 오류: ' + err, 'log-not-wearing');
+    });
+  }
+
+  function disconnect() {
+    if (stompClient) stompClient.disconnect(function() {
+      setStatus(false, '연결 해제됨');
+      logAll('WebSocket 연결 해제', 'log-info');
+      document.getElementById('subscriptions').innerHTML = '';
+    });
+  }
+
+  function buildBase(light, touch, btn, btn3s) {
+    var wifiStr = document.getElementById('wifiInput').value;
+    var wifi = wifiStr.split(',').map(function(p) {
+      var parts = p.trim().split(':');
+      return { ssid: parts[0], rssi: parseInt(parts[1]) };
+    });
+    return {
+      module_num: parseInt(document.getElementById('moduleNum').value),
+      place_id:   parseInt(document.getElementById('placeId').value),
+      btn: btn || 0, btn_press_3s: btn3s || 0,
+      light: light, touch: touch, wifi: wifi
+    };
+  }
+
+  function buildBaseWithWifi(rssi1, rssi2, rssi3, light, touch, btn3s) {
+    return {
+      module_num: parseInt(document.getElementById('moduleNum').value),
+      place_id:   parseInt(document.getElementById('placeId').value),
+      btn: 0, btn_press_3s: btn3s || 0,
+      light: light, touch: touch,
+      wifi: [
+        { ssid: 'AP1', rssi: rssi1 },
+        { ssid: 'AP2', rssi: rssi2 },
+        { ssid: 'AP3', rssi: rssi3 }
+      ]
+    };
+  }
+
+  function sendWearing(isWearing) {
+    postData(buildBase(isWearing ? 10 : 300, isWearing ? 1100 : 50));
+  }
+  function sendCustomWearing() {
+    postData(buildBase(
+      parseFloat(document.getElementById('lightVal').value),
+      parseInt(document.getElementById('touchVal').value)
+    ));
+  }
+  function sendSos() {
+    postData(buildBase(10, 1100, 1, 1));
+  }
+  function confirmSos() {
+    var sosId = document.getElementById('sosId').value;
+    fetch('http://localhost:8080/api/sos/confirm/' + sosId, { method: 'POST' })
+      .then(function(r) { logAll('SOS 확인 완료 (sosId=' + sosId + ') → HTTP ' + r.status, 'log-info'); })
+      .catch(function(e) { logAll('SOS 확인 실패: ' + e, 'log-not-wearing'); });
+  }
+
+  function sendLocationTest() {
+    var data = buildBaseWithWifi(
+      parseInt(document.getElementById('rssi1').value),
+      parseInt(document.getElementById('rssi2').value),
+      parseInt(document.getElementById('rssi3').value),
+      10, 1100
+    );
+    postData(data);
+  }
+
+  var presets = {
+    'AP1':    [-41, -61, -62],
+    'AP2':    [-61, -41, -62],
+    'AP3':    [-63, -63, -37],
+    'center': [-59, -59, -55]
+  };
+  function sendPreset(name) {
+    var p = presets[name];
+    document.getElementById('rssi1').value = p[0];
+    document.getElementById('rssi2').value = p[1];
+    document.getElementById('rssi3').value = p[2];
+    document.getElementById('wifiInput').value = 'AP1:' + p[0] + ',AP2:' + p[1] + ',AP3:' + p[2];
+    postData(buildBaseWithWifi(p[0], p[1], p[2], 10, 1100));
+  }
+
+  function postData(data) {
+    fetch('http://localhost:8080/api/data', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    }).then(function(r) {
+      return r.text().then(function(t) {
+        logAll('POST /api/data → ' + r.status + ' ' + t, r.ok ? 'log-info' : 'log-not-wearing');
+      });
+    }).catch(function(e) { logAll('POST 실패: ' + e, 'log-not-wearing'); });
+  }
+
+  // 위치 시각화: 5×5m 공간을 200×200px 캔버스에 그림
+  var apPositions = [ {x:0,y:0,name:'AP1'}, {x:5,y:0,name:'AP2'}, {x:2.5,y:5,name:'AP3'} ];
+  var lastDot = null;
+
+  function drawLocation(x, y) {
+    var canvas = document.getElementById('locationCanvas');
+    var ctx = canvas.getContext('2d');
+    var W = canvas.width, H = canvas.height;
+    var pad = 20;
+    var scale = (W - pad*2) / 5; // 5m → px
+
+    ctx.clearRect(0, 0, W, H);
+
+    // 그리드
+    ctx.strokeStyle = '#1a3a5c'; ctx.lineWidth = 1;
+    for (var i = 0; i <= 5; i++) {
+      var p = pad + i * scale;
+      ctx.beginPath(); ctx.moveTo(p, pad); ctx.lineTo(p, H-pad); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(pad, p); ctx.lineTo(W-pad, p); ctx.stroke();
+    }
+
+    // AP 위치
+    apPositions.forEach(function(ap) {
+      var px = pad + ap.x * scale, py = H - pad - ap.y * scale;
+      ctx.fillStyle = '#e67e22';
+      ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = '#eee'; ctx.font = '10px monospace';
+      ctx.fillText(ap.name, px+8, py+4);
+    });
+
+    // 사용자 위치
+    var ux = pad + x * scale, uy = H - pad - y * scale;
+    ctx.fillStyle = '#1abc9c';
+    ctx.beginPath(); ctx.arc(ux, uy, 7, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 9px monospace';
+    ctx.fillText('YOU', ux+9, uy+4);
+    ctx.fillStyle = '#aaa'; ctx.font = '9px monospace';
+    ctx.fillText('(' + x.toFixed(2) + ',' + y.toFixed(2) + ')', ux-10, uy-12);
+  }
+
+  // 초기 캔버스 그리기 (AP만)
+  window.onload = function() { drawLocation(-1, -1); };
+</script>
 </body>
 </html>
