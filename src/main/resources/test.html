@@ -82,8 +82,8 @@
   <div class="card">
     <h2><span class="tag tag-wearing">WEARING</span> 착용 상태 테스트</h2>
     <p style="font-size:0.75rem; color:#aaa; margin-top:6px;">착용: <code>light ≤ 50</code> OR <code>touch ≥ 1000</code></p>
-    <label>light (조도)</label><input type="number" id="lightVal" value="10">
-    <label>touch</label><input type="number" id="touchVal" value="1100">
+    <label>light (조도) — 착용: ≤50</label><input type="number" id="lightVal" value="10">
+    <label>touch — 착용: ≥1000</label><input type="number" id="touchVal" value="500">
     <div style="margin-top:10px;">
       <button class="btn-wearing" onclick="sendWearing(true)">착용 (light=10, touch=1100)</button>
       <button class="btn-not-wearing" onclick="sendWearing(false)">비착용 (light=300, touch=50)</button>
@@ -195,13 +195,17 @@
         var wearing = b.wearing !== undefined ? b.wearing : b.isWearing;
         var text = 'wearing=' + wearing + ' | light=' + b.light + ' | touch=' + b.touch + ' | module=' + b.moduleNum;
         log('wearingLog', text, wearing ? 'log-wearing' : 'log-not-wearing');
+        log('wearingLog', '원본: ' + msg.body, 'log-raw');
         logAll('[WEARING] ' + text, wearing ? 'log-wearing' : 'log-not-wearing');
       });
 
       // SOS 구독
       stompClient.subscribe('/topic/sos/' + placeId, function(msg) {
+        log('sosLog', '원본: ' + msg.body, 'log-raw');
         var b = JSON.parse(msg.body);
-        var text = 'sosId=' + b.sosId + ' | module=' + b.moduleNum + ' | x=' + (b.xCordinate||'').toString().slice(0,5) + ' | y=' + (b.yCordinate||'').toString().slice(0,5);
+        var x = (b.xCordinate != null) ? Number(b.xCordinate).toFixed(3) : '?';
+        var y = (b.yCordinate != null) ? Number(b.yCordinate).toFixed(3) : '?';
+        var text = 'sosId=' + b.sosId + ' | module=' + b.moduleNum + ' | x=' + x + ' | y=' + y;
         log('sosLog', text, 'log-sos');
         logAll('[SOS] ' + text, 'log-sos');
       });
