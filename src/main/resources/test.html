@@ -334,6 +334,7 @@
     {x:0,y:0,name:'AP1'}, {x:5,y:0,name:'AP2'}, {x:10,y:0,name:'AP3'},
     {x:0,y:10,name:'AP4'}, {x:5,y:10,name:'AP5'}, {x:10,y:10,name:'AP6'}
   ];
+  var lastValidLocation = null; // 마지막 유효 좌표 기억
 
   function drawLocation(x, y) {
     var canvas = document.getElementById('locationCanvas');
@@ -341,6 +342,11 @@
     var W = canvas.width, H = canvas.height;
     var pad = 22;
     var scale = (W - pad*2) / 10; // 10m → px
+
+    // 유효 범위면 저장
+    if (x >= 0 && x <= 10 && y >= 0 && y <= 10) {
+      lastValidLocation = {x: x, y: y};
+    }
 
     ctx.clearRect(0, 0, W, H);
 
@@ -361,15 +367,16 @@
       ctx.fillText(ap.name, px+6, py+3);
     });
 
-    // 사용자 위치 (범위 밖이면 스킵)
-    if (x < 0 || x > 10 || y < 0 || y > 10) return;
-    var ux = pad + x * scale, uy = H - pad - y * scale;
+    // 마지막 유효 좌표 항상 표시
+    if (!lastValidLocation) return;
+    var lx = lastValidLocation.x, ly = lastValidLocation.y;
+    var ux = pad + lx * scale, uy = H - pad - ly * scale;
     ctx.fillStyle = '#1abc9c';
     ctx.beginPath(); ctx.arc(ux, uy, 7, 0, Math.PI*2); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.font = 'bold 9px monospace';
     ctx.fillText('YOU', ux+9, uy+4);
     ctx.fillStyle = '#aaa'; ctx.font = '9px monospace';
-    ctx.fillText('(' + x.toFixed(1) + ',' + y.toFixed(1) + ')', ux-12, uy-12);
+    ctx.fillText('(' + lx.toFixed(1) + ',' + ly.toFixed(1) + ')', ux-12, uy-12);
   }
 
   // 초기 캔버스 그리기 (AP만)
