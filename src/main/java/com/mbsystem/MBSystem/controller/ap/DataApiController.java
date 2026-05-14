@@ -61,7 +61,11 @@ public class DataApiController {
             }
         }
 
-        sosService.processSosData(request);
+        try {
+            sosService.processSosData(request);
+        } catch (Exception e) {
+            log.warn("[SOS] SOS 처리 실패: {}", e.getMessage());
+        }
         leaveService.checkDeparture(request);
         wearingService.processWearingData(request);
 
