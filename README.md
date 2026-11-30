@@ -1,2 +1,23 @@
-# MBSystem
-Prevention of lost children system
+# MBSystem — 실내 미아 방지 시스템
+
+웨어러블 단말과 실내 위치 관제를 결합한 교내 팀 프로젝트입니다. 이 저장소에는 관제 화면을 담당하는 React 프론트엔드가 들어 있습니다.
+
+## 주요 화면
+
+- 관리자 로그인 및 관제 대시보드
+- 실내 위치 정보 표시
+- 이탈 및 SOS 알림 확인
+
+## 기술과 구조
+
+React와 Vite로 화면을 구성하고, STOMP/SockJS를 사용해 서버의 실시간 이벤트를 수신합니다. 프론트엔드 코드는 [frontend/src](frontend/src)에 있습니다.
+
+## 로컬 실행
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+실제 위치와 알림을 확인하려면 연동 서버가 필요합니다. 로컬 환경에 맞게 `VITE_API_URL`과 `VITE_WS_URL`을 설정하세요. 이 저장소에는 연동 서버와 웨어러블 펌웨어가 포함되어 있지 않습니다.
